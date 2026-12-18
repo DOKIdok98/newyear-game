@@ -212,6 +212,9 @@
   }
   .helper-float:hover { background: #ffedd5; }
   .helper-float:disabled { opacity: .55; cursor: default; }
+   @media (pointer: coarse), (max-width: 820px) {
+    #taint-btn, #dl-clean-btn { display: none !important; }
+  }
 
   .toast {
     position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%) translateY(16px);
