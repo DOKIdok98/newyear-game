@@ -303,6 +303,23 @@
     max-width: 90vw; text-align: center;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+   /* Прелоадер */
+  .preloader {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(circle at 50% 40%, #12305a, #071224 70%);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .preloader.hide { display: none; }
+  .preloader-box { text-align: center; color: #e8f1ff; }
+  .preloader-spinner {
+    width: 46px; height: 46px; margin: 0 auto 14px;
+    border: 4px solid rgba(255,255,255,.2);
+    border-top-color: #e11d74;
+    border-radius: 50%;
+    animation: plSpin 1s linear infinite;
+  }
+  @keyframes plSpin { to { transform: rotate(360deg); } }
+  .preloader-text { font-size: 14px; font-weight: 700; letter-spacing: .2px; }
 
   /* Финальная сцена */
   .finale-hint {
@@ -368,7 +385,14 @@
   <input id="sprite-files" type="file" multiple accept="image/*" style="display:none">
   <input id="bg-files" type="file" multiple accept="image/*" style="display:none">
 
-  <!-- СТАРТ / ОФОРМЛЕНИЕ ЗАКАЗА (3 шага) -->
+   <!-- ПРЕЛОАДЕР -->
+  <div class="preloader" id="preloader">
+    <div class="preloader-box">
+      <div class="preloader-spinner"></div>
+      <div class="preloader-text">Загружаем игру…</div>
+    </div>
+  </div>
+ <!-- СТАРТ / ОФОРМЛЕНИЕ ЗАКАЗА (3 шага) -->
   <div class="ov" id="start-ov">
     <div class="card wz">
       <div class="wz-steps" id="wz-steps">
@@ -581,8 +605,8 @@
     } catch (e) { return null; }
   }
 
-  function removeBackdropToCanvas(img) {
-    const maxDim = 512;
+     const maxDim = (window.innerWidth < 820) ? 320 : 512;
+   const maxDim = 512;
     const w0 = img.naturalWidth || img.width;
     const h0 = img.naturalHeight || img.height;
     const sc = Math.min(1, maxDim / Math.max(w0, h0));
@@ -3115,7 +3139,8 @@
     drawBackgroundCover();
     drawSnowFinale();
 
-    const fit = Math.min(1, viewW / 980);
+    const isPortrait = viewW < 700;
+    const fit = isPortrait ? Math.min(1.2, viewW / 420) : Math.min(1, viewW / 980);
 
     const fGroundY = DESIGN_H * 0.86;
     const cx = viewW * 0.5;
@@ -3123,8 +3148,25 @@
     const heroH = 315 * fit;
     const santaH = 415 * fit;
 
-    const heroX = cx - Math.min(175, viewW * 0.155);
-    const santaX = cx + Math.min(185, viewW * 0.165);
+    let santaW = santaH * 0.82;
+    if (SPR.santa) santaW = santaH * (SPR.santa.width / SPR.santa.height);
+
+    let idleFrame = HERO_FRAMES.idle[0] || HERO_FRAMES.run[0] || HERO_FRAMES.jump[0] || HERO_FRAMES.land[0] || null;
+    let heroW = heroH * 0.72;
+    if (idleFrame) heroW = heroH * (idleFrame.width / idleFrame.height);
+
+    let heroX, santaX;
+    if (isPortrait) {
+      heroX = heroW / 2 + 14;
+      santaX = viewW - santaW / 2 - 14;
+      if (santaX - heroX < (heroW + santaW) * 0.35) {
+        heroX = Math.max(heroW / 2 + 6, viewW * 0.28);
+        santaX = Math.min(viewW - santaW / 2 - 6, viewW * 0.72);
+      }
+    } else {
+      heroX = cx - Math.min(175, viewW * 0.155);
+      santaX = cx + Math.min(185, viewW * 0.165);
+    }
 
     const spot = ctx.createRadialGradient(cx, fGroundY - 80 * fit, 20, cx, fGroundY - 80 * fit, Math.max(220, 460 * fit));
     spot.addColorStop(0, 'rgba(255, 215, 140, 0.20)');
@@ -3160,10 +3202,6 @@
     ctx.fill();
 
     const sway = Math.sin(t * 2.1) * (2.2 * fit);
-    let santaW = santaH * 0.82;
-    if (SPR.santa) {
-      santaW = santaH * (SPR.santa.width / SPR.santa.height);
-    }
 
     const sg = ctx.createRadialGradient(santaX, fGroundY - santaH * 0.52, 16, santaX, fGroundY - santaH * 0.52, santaH * 0.85);
     sg.addColorStop(0, 'rgba(255, 220, 135, 0.26)');
@@ -3187,11 +3225,6 @@
       ctx.fill();
     }
 
-    let idleFrame = HERO_FRAMES.idle[0] || HERO_FRAMES.run[0] || HERO_FRAMES.jump[0] || HERO_FRAMES.land[0] || null;
-    let heroW = heroH * 0.72;
-    if (idleFrame) {
-      heroW = heroH * (idleFrame.width / idleFrame.height);
-    }
     const bob = Math.sin(t * 2.4) * (1.6 * fit);
 
     const hg = ctx.createRadialGradient(heroX, fGroundY - heroH * 0.48, 10, heroX, fGroundY - heroH * 0.48, heroH * 0.78);
@@ -3219,11 +3252,10 @@
     }
     ctx.restore();
 
-    // Полароид с фото героя (если загружено) — слева вверху
     if (CFG.photoImg) {
-      const pw = 92 * fit + 30;
+      const pw = Math.min(120, 92 * fit + 30);
       const ph = pw * 1.16;
-      drawPolaroid(CFG.photoImg, 70 + pw * 0.55, 92 + ph * 0.55, pw, ph, -0.09, CFG.name || 'Герой');
+      drawPolaroid(CFG.photoImg, Math.min(70 + pw * 0.55, viewW * 0.22), 92 + ph * 0.55, pw, ph, -0.09, CFG.name || 'Герой');
     }
 
     finaleSantaBox = {
@@ -3249,9 +3281,8 @@
       ctx.fillStyle = 'rgba(255, 250, 235, ' + a.toFixed(3) + ')';
       ctx.fillRect(0, 0, viewW, DESIGN_H);
     }
-  }
-
-  function loop(ts) {
+  } 
+ function loop(ts) {
     if (!lastTime) lastTime = ts;
     let dt = (ts - lastTime) / 1000;
     lastTime = ts;
@@ -3483,11 +3514,24 @@
   }
 
   reset();
-  initBackgrounds();
-  loadSimpleSprite(['gift.png', 'gift.jpg', 'gift.jpeg'], 'gift');
-  loadSimpleSprite(['santa.png', 'santa.jpg', 'santa.jpeg'], 'santa');
-  loadHeroAll();
   requestAnimationFrame(loop);
+
+  (async () => {
+    // даём браузеру нарисовать прелоадер
+    await new Promise(r => setTimeout(r, 60));
+    try {
+      await Promise.all([
+        initBackgrounds(),
+        loadSimpleSprite(['gift.png', 'gift.jpg', 'gift.jpeg'], 'gift'),
+        loadSimpleSprite(['santa.png', 'santa.jpg', 'santa.jpeg'], 'santa'),
+        loadHeroAll()
+      ]);
+    } catch (e) {
+      console.warn('Ошибка загрузки ассетов:', e);
+    }
+    const pre = $('preloader');
+    if (pre) pre.classList.add('hide');
+  })();
 })();
 </script>
 </body>
