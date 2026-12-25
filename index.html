@@ -58,6 +58,11 @@
   <div>Музыка <input type="range" id="vol-music" min="0" max="100" value="50"></div>
   <div style="margin-top:6px">Эффекты <input type="range" id="vol-sfx" min="0" max="100" value="80"></div>
 </div>
+<button id="bg-chip" style="position:absolute;top:10px;right:64px;z-index:12;background:rgba(10,20,40,.55);color:#fff;border:none;border-radius:10px;padding:6px 12px;font-size:16px;font-weight:700;cursor:pointer" title="Сменить фон">🎨</button>
+<div id="bg-panel" style="position:absolute;top:46px;right:64px;z-index:12;background:rgba(10,20,40,.9);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:12px 16px;color:#fff;font-size:13px;font-weight:600;display:none;max-width:calc(100vw - 24px)">
+  <div style="margin-bottom:8px">Выбери фон</div>
+  <div id="bg-grid" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+</div>
 <div id="dbg"></div>
 <div class="pad-wrap" id="pad-wrap-el">
   <div class="grp">
@@ -1052,6 +1057,13 @@ superelf_b:"data:image/webp;base64,UklGRiKoAABXRUJQVlA4WAoAAAAQAAAAZAEAowEAQUxQS
     c.arcTo(x, y, x + w, y, r);
     c.closePath();
   }
+  // ---------- ВЫБОР ФОНА (как в оригинале) ----------
+  let bgOverride = null;
+  try {
+    const v = parseInt(localStorage.getItem('ny-bg-override'), 10);
+    if (!isNaN(v) && v >= 0 && v < 5) bgOverride = v;
+  } catch (e) {}
+
   function drawGround() {
     ctx.fillStyle = '#e8f2fb';
     ctx.fillRect(0, GROUND_Y - 6, viewW + 2, DESIGN_H - GROUND_Y + 6);
@@ -1093,7 +1105,7 @@ superelf_b:"data:image/webp;base64,UklGRiKoAABXRUJQVlA4WAoAAAAQAAAAZAEAowEAQUxQS
   }
 
   function drawBackground() {
-    const bgImg = SPR.bgArr && SPR.bgArr[(level - 1) % 5];
+    const bgImg = SPR.bgArr && SPR.bgArr[(bgOverride != null) ? bgOverride : (level - 1) % 5];
     if (bgImg) {
       const s = Math.max(viewW / bgImg.width, DESIGN_H / bgImg.height);
       const w = bgImg.width * s, hgt = bgImg.height * s;
@@ -1568,6 +1580,55 @@ superelf_b:"data:image/webp;base64,UklGRiKoAABXRUJQVlA4WAoAAAAQAAAAZAEAowEAQUxQS
     requestAnimationFrame(loop);
   }
 
+  function buildBgPanel() {
+    const grid = $('bg-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const item = document.createElement('div');
+      const has = SPR.bgArr && SPR.bgArr[i];
+      if (has && has.toDataURL) {
+        const im = document.createElement('img');
+        im.src = has.toDataURL();
+        im.style.cssText = 'width:72px;height:40px;object-fit:cover;border-radius:8px;display:block';
+        item.appendChild(im);
+      } else {
+        const ph = document.createElement('div');
+        ph.style.cssText = 'width:72px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#9fb3d9;background:#0f2740';
+        ph.textContent = 'встроенный';
+        item.appendChild(ph);
+      }
+      const cap = document.createElement('div');
+      cap.style.cssText = 'text-align:center;font-size:10px;margin-top:2px;color:rgba(255,255,255,.75)';
+      cap.textContent = 'Фон ' + (i + 1) + (bgOverride === i ? ' ✓' : '');
+      item.appendChild(cap);
+      item.style.cssText = 'cursor:pointer;padding:4px;border-radius:10px;border:2px solid ' + (bgOverride === i ? '#fbbf24' : 'transparent');
+      item.addEventListener('click', () => {
+        bgOverride = i;
+        try { localStorage.setItem('ny-bg-override', String(i)); } catch (e) {}
+        buildBgPanel();
+      });
+      grid.appendChild(item);
+    }
+    const auto = document.createElement('div');
+    auto.style.cssText = 'cursor:pointer;padding:6px 10px;border-radius:10px;border:2px solid ' + (bgOverride == null ? '#fbbf24' : 'transparent') + ';align-self:center';
+    auto.textContent = 'Авто';
+    auto.addEventListener('click', () => {
+      bgOverride = null;
+      try { localStorage.removeItem('ny-bg-override'); } catch (e) {}
+      buildBgPanel();
+    });
+    grid.appendChild(auto);
+  }
+  function bindBgUI() {
+    const btn = $('bg-chip'), panel = $('bg-panel');
+    if (btn && panel) btn.addEventListener('click', () => {
+      const shown = panel.style.display === 'block';
+      panel.style.display = shown ? 'none' : 'block';
+      if (!shown) buildBgPanel();
+    });
+  }
+
   // ---------- ЗАПУСК ----------
   function startGame() {
     const pick = $('char-pick'); if (pick) pick.style.display = 'none';
@@ -1582,6 +1643,7 @@ superelf_b:"data:image/webp;base64,UklGRiKoAABXRUJQVlA4WAoAAAAQAAAAZAEAowEAQUxQS
     bindPad();
     setupMusic();
     bindAudioUI();
+    bindBgUI();
     bindFinale();
     const pick = $('char-pick'); if (pick) pick.style.display = 'flex';
     const pre = $('preloader'); if (pre) pre.classList.add('hide');
@@ -1620,7 +1682,8 @@ superelf_b:"data:image/webp;base64,UklGRiKoAABXRUJQVlA4WAoAAAAQAAAAZAEAowEAQUxQS
     get hero() { return hero; },
     get combo() { return { count: comboCount, timer: comboTimer }; },
     get finaleState() { return { finale, finaleTalked, shown: ($('finale') || {}).classList ? $('finale').classList.contains('show') : false }; },
-    get preview() { return { ctx: !!pvCtx, phase: Math.round(pvPhase * 10) / 10, active: !started, bgs: SPR.bgArr ? SPR.bgArr.filter(Boolean).length : 0, slots: SPR.bgArr ? SPR.bgArr.length : 0 }; },
+    get preview() { return { ctx: !!pvCtx, phase: Math.round(pvPhase * 10) / 10, active: !started, bgs: SPR.bgArr ? SPR.bgArr.filter(Boolean).length : 0, slots: SPR.bgArr ? SPR.bgArr.length : 0, bgOv: bgOverride }; },
+    setBg(i) { if (i == null) { bgOverride = null; try { localStorage.removeItem('ny-bg-override'); } catch (e) {} } else { bgOverride = i; try { localStorage.setItem('ny-bg-override', String(i)); } catch (e) {} } },
     get frames() { const o = {}; for (const k in SPR.charA) o[k] = 'ok'; return o; },
     get sets() { return { chars: Object.keys(SPR.charA).length, sprites: Object.keys(SPR).length }; },
     get state() { return { started, won, paused, chosen: charId }; },
